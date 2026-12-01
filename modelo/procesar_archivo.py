@@ -244,7 +244,8 @@ class ProcesarArchivo:
             else:
                 return {"exito": dic_retorno["exito"], "error": dic_retorno["error"]}
         else:
-            return {"exito": dic_retorno["exito"], "error": mensaje_error}
+            # dic_retorno no existe si falló la conexión
+            return {"exito": False, "error": mensaje_error}
 
     def fn_consultar_data_delta_cmdm(self, columnas):
         """
@@ -622,7 +623,7 @@ class ProcesarArchivo:
         return {
             "exito": False,
             "error": "Error al consultar información para email: "
-            + dic_retorno_email["error"],
+            + str(dic_retorno_email["error"]),
         }
 
     def fn_columna_ho_email(self, dataframe_email, lista_vin_ho_si):
@@ -785,4 +786,5 @@ class ProcesarArchivo:
             else:
                 return {"exito": dic_retorno["exito"], "error": dic_retorno["error"]}
         else:
-            return {"exito": dic_retorno["exito"], "error": mensaje_error}
+            # dic_retorno no existe si falló la conexión
+            return {"exito": False, "error": mensaje_error}

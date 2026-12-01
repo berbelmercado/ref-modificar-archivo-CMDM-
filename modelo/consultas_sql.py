@@ -47,6 +47,7 @@ Notas:
 """
 
 import pyodbc
+from pandas.api import types as pd_types
 import config
 
 
@@ -92,6 +93,41 @@ class ConsultasSql:
         self.__cursor.close()  # Cerramos cursor
         self.__conexion.close()  # Cerramos la conexion
 
+    # SQL Server admite como máximo 2100 parámetros por consulta (error 8003).
+    # Las consultas con IN (...) se ejecutan en bloques por debajo de ese límite.
+    TAMANO_BLOQUE_IN = 2000
+
+    def _ejecutar_in_por_bloques(self, sql_query, lista_valores, retorna_filas=True):
+        """
+        Ejecuta una consulta con un IN parametrizado, dividiendo los valores en bloques.
+
+        Parameters:
+        -----------
+        sql_query : str
+            Consulta que contiene el marcador literal {placeholders} dentro del IN.
+        lista_valores : list
+            Valores para el IN. Se eliminan duplicados conservando el orden.
+        retorna_filas : bool
+            True para consultas SELECT (acumula fetchall de cada bloque).
+
+        Returns:
+        --------
+        list: Filas de todos los bloques (lista vacía si no hay valores o no retorna filas).
+        """
+        valores = list(dict.fromkeys(lista_valores))
+        filas = []
+
+        for inicio in range(0, len(valores), self.TAMANO_BLOQUE_IN):
+            bloque = valores[inicio : inicio + self.TAMANO_BLOQUE_IN]
+            placeholders = ", ".join(["?"] * len(bloque))
+            self.__cursor.execute(
+                sql_query.replace("{placeholders}", placeholders), bloque
+            )
+            if retorna_filas:
+                filas.extend(self.__cursor.fetchall())
+
+        return filas
+
     def fn_consultar_ruta_ftp(self):
         """
         Consulta la ruta FTP desde la base de datos.
@@ -130,18 +166,15 @@ class ConsultasSql:
         dict: {'exito': True, 'data': lista_vin} o {'exito': False, 'error': ex}
         """
         try:
-            placeholders = ", ".join(["?"] * len(lista_vin))
             # Consulta sql
-            sql_query = f"""SELECT vin,
+            sql_query = """SELECT vin,
                             CONVERT(VARCHAR,fecha_entrega,103) AS fecha_entrega_dda,
                             CONVERT(VARCHAR,fecha_entrega,103)+' '+ '12:00:00' AS  fecha_entrega_dda_tiem 
                         FROM DATASTEWARD.[dbo].[reporte_dda]
                         WHERE vin IN ({placeholders})
                         """
 
-            self.__cursor.execute(sql_query, lista_vin)
-
-            lista_vin = self.__cursor.fetchall()
+            lista_vin = self._ejecutar_in_por_bloques(sql_query, lista_vin)
 
             return {"exito": True, "data": lista_vin}
 
@@ -186,16 +219,10 @@ class ConsultasSql:
         dict: {'exito': True, 'data': res_lista_vin, 'error': None} o {'exito': False, 'data': None, 'error': ex}
         """
         try:
-            res_lista_vin = []
-
-            placeholders = ", ".join(["?"] * len(lista_vin))
-
-            sql_query_dda = f""" SELECT vin FROM [DATASTEWARD].[dbo].[reporte_dda]
+            sql_query_dda = """ SELECT vin FROM [DATASTEWARD].[dbo].[reporte_dda]
                                     WHERE vin IN ({placeholders})
                             """
-            self.__cursor.execute(sql_query_dda, lista_vin)
-
-            res_lista_vin = self.__cursor.fetchall()
+            res_lista_vin = self._ejecutar_in_por_bloques(sql_query_dda, lista_vin)
 
             return {"exito": True, "data": res_lista_vin, "error": None}
 
@@ -253,17 +280,17 @@ class ConsultasSql:
             types = df.dtypes.values.tolist()
             size = []
 
+            # Exactamente una entrada por columna, en el mismo orden que el INSERT.
+            # Antes la condición `i == ("O") or ("object") or ...` era siempre
+            # verdadera y las columnas int/fecha/bool agregaban dos entradas.
             for i in types:
-                if (i == "int64") or (i == "int32"):
-                    size.append([(pyodbc.SQL_WVARCHAR, 255, 0)])
-                if i == ("O") or ("object") or ("float64"):
-                    size.append([(pyodbc.SQL_WVARCHAR, 255, 0)])
-                if i == "datetime64":
-                    size.append([pyodbc.SQL_TYPE_DATE])
-                if (i == "<M8[ns]") or (i == "datetime64[ns]"):
-                    size.append([pyodbc.SQL_TYPE_DATE])
-                if i == "bool":
+                if pd_types.is_bool_dtype(i):
                     size.append([pyodbc.SQL_INTEGER])
+                elif pd_types.is_datetime64_any_dtype(i):
+                    size.append([pyodbc.SQL_TYPE_DATE])
+                else:
+                    # object, enteros y decimales se envían como texto
+                    size.append([(pyodbc.SQL_WVARCHAR, 255, 0)])
 
             return size
         except Exception as e:
@@ -310,14 +337,13 @@ class ConsultasSql:
         --------
         dict: {'exito': True} o {'exito': False, 'error': ex}
         """
-        placeholders = ", ".join(["?"] * len(lista_vin))
         try:
 
-            sql_query = f""" UPDATE  DATASTEWARD.[dbo].[delta_cmdm_file]
+            sql_query = """ UPDATE  DATASTEWARD.[dbo].[delta_cmdm_file]
                         SET estado=1
                         WHERE SDI_VHCL_VIN IN ({placeholders}) 
                         """
-            self.__cursor.execute(sql_query, lista_vin)
+            self._ejecutar_in_por_bloques(sql_query, lista_vin, retorna_filas=False)
             return {"exito": True}
         except Exception as ex:
             return {"exito": False, "error": ex}
@@ -364,12 +390,7 @@ class ConsultasSql:
         if not lista_vin:
             return {"exito": True, "data": []}
         try:
-            res_lista_vin = []
-
-            placeholders = ", ".join(["?"] * len(lista_vin))
-
-            # Usa parámetros una sola vez por cada aparición en la consulta
-            sql_query_email = f"""SELECT VEH.NumIdeCli 'N° Identificación'
+            sql_query_email = """SELECT VEH.NumIdeCli 'N° Identificación'
                                 ,ISNULL (CLI.NOMCLI,'') AS 'Nombre Cliente'
                                 ,ISNULL (CLI.APECLI,'') AS 'Apellido Cliente'
                                 ,ISNULL (CLI.CORELECLI,'') AS 'Correo Extranet'
@@ -417,10 +438,7 @@ class ConsultasSql:
                                 ON VEH.NumVin = DDA.VIN
                             WHERE VEH.NumVin IN ({placeholders})
             """
-            self.__cursor.execute(
-                sql_query_email, lista_vin
-            )  # Se pasan los VINs dos veces para cubrir ambos IN en la consulta
-            res_lista_vin = self.__cursor.fetchall()
+            res_lista_vin = self._ejecutar_in_por_bloques(sql_query_email, lista_vin)
 
             return {"exito": True, "data": res_lista_vin}
 

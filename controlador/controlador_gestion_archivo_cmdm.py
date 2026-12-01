@@ -66,6 +66,8 @@ Notas:
 
 """
 
+import traceback
+
 import config
 import pandas as pd
 from modelo.procesar_archivo import ProcesarArchivo
@@ -116,7 +118,16 @@ class ControladorGestionArchivoCmdm:
         ]
 
         for paso in pasos:
-            res = paso(contexto)
+            try:
+                res = paso(contexto)
+            except Exception:
+                # Una excepción no controlada en un paso no debe cerrar el proceso
+                # sin dejar rastro: se registra y se sigue el camino de error.
+                crea_log(
+                    f"Error no controlado en {paso.__name__}:\n{traceback.format_exc()}"
+                )
+                return {"error": True, "tamano": False}
+
             if not res["ok"]:
                 crea_log(f"Error en {paso.__name__}: {res['error']}")
                 return {"error": True, "tamano": False}
