@@ -78,8 +78,11 @@ class ConsultasSql:
         """
         try:
             self.__conexion = pyodbc.connect(
-                f"DRIVER={{SQL Server}};SERVER={self.__server};DATABASE={self.__database};UID={self.__username};PWD={self.__password}"
+                f"DRIVER={{SQL Server}};SERVER={self.__server};DATABASE={self.__database};UID={self.__username};PWD={self.__password}",
+                timeout=config.TIMEOUT_SQL_CONEXION,
             )
+            # Tiempo máximo por sentencia SQL (0 = sin límite)
+            self.__conexion.timeout = config.TIMEOUT_SQL_CONSULTA
             self.__cursor = self.__conexion.cursor()
             return True, None
         except pyodbc.Error as ex:

@@ -38,7 +38,9 @@ def correo_modificacion_encuestas(correos):
                 filename=nombre_archivo,
             )
 
-        smtp = smtplib.SMTP(servidor_smtp, port=puerto_servidor_smtp)
+        smtp = smtplib.SMTP(
+            servidor_smtp, port=puerto_servidor_smtp, timeout=config.TIMEOUT_SMTP
+        )
         smtp.starttls()
         smtp.sendmail(remitente, correos_destinatarios, email.as_string())
         smtp.quit()

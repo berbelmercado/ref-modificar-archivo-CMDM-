@@ -43,3 +43,10 @@ NOMBRE_ARCHIVO_ERROR = getenv('NOMBRE_ARCHIVO_ERROR')
 RANGO_FECHA_CONSULTA= getenv('RANGO_FECHA_CONSULTA')
 
 COLUMNA_ARCHIVO_CMDM = getenv('COLUMNA_ARCHIVO_CMDM').split(',')
+
+#Tiempos máximos de espera en segundos (opcionales en .env).
+#Evitan que la tarea quede colgada indefinidamente si un servidor no responde.
+TIMEOUT_FTP = int(getenv('TIMEOUT_FTP', '120'))                    # por operación de red, no por transferencia completa
+TIMEOUT_SMTP = int(getenv('TIMEOUT_SMTP', '60'))
+TIMEOUT_SQL_CONEXION = int(getenv('TIMEOUT_SQL_CONEXION', '30'))   # inicio de sesión en SQL Server
+TIMEOUT_SQL_CONSULTA = int(getenv('TIMEOUT_SQL_CONSULTA', '600'))  # por sentencia; 0 = sin límite
