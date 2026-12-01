@@ -1,4 +1,4 @@
-<#
+﻿<#
 Compila main.exe con PyInstaller (one-folder, sin consola) para desplegar en producción.
 
 NO empaqueta .env, log/, backup/ ni recursos/: en producción esas rutas viven en
