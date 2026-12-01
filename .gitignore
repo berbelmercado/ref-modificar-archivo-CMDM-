@@ -1,0 +1,20 @@
+# Credenciales
+.env
+
+# Entorno virtual y caches de Python
+.venv/
+__pycache__/
+*.pyc
+.hypothesis/
+
+# Datos de ejecucion y artefactos de build
+backup/
+log/
+output/
+recursos/
+
+# Manuales y copias antiguas del codigo
+DOCUMENTACION/
+
+# Logo de marca para el icono del exe (no se versiona: repositorio publico)
+logo.ico

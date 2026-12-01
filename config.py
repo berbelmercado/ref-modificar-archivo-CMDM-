@@ -1,6 +1,6 @@
 from dotenv import load_dotenv
 from servicios.resolver_rutas import resource_path
-from os import getenv
+from os import getenv, makedirs, path
 
 #Cargamos el archivo .env
 load_dotenv(resource_path('.env'))
@@ -28,6 +28,11 @@ RUTA_ARCHIVO_BACUP=resource_path(getenv('RUTA_ARCHIVO_BACUP'))
 RUTA_ARCHIVO_CORREO=resource_path(getenv('RUTA_ARCHIVO_CORREO'))
 NOMBRE_ARCHIVO_CORREO= getenv('NOMBRE_ARCHIVO_CORREO')
 
+#Creamos las carpetas de trabajo si no existen (log, recursos, backup).
+#Sin la carpeta del log no se puede registrar ningún error y la tarea fallaría sin rastro.
+for _ruta in (RUTA_LOG, RUTA_GUARDAR_ARCHIVO, RUTA_GUARDAR_ARCHIVO_PR, RUTA_ARCHIVO_BACUP, RUTA_ARCHIVO_CORREO):
+    makedirs(path.dirname(_ruta), exist_ok=True)
+
 #Envío de correo
 CORREO_REMITENTE = getenv('CORREO_REMITENTE')
 SERVIDOR_SMTP = getenv('SERVIDOR_SMTP')
@@ -43,3 +48,10 @@ NOMBRE_ARCHIVO_ERROR = getenv('NOMBRE_ARCHIVO_ERROR')
 RANGO_FECHA_CONSULTA= getenv('RANGO_FECHA_CONSULTA')
 
 COLUMNA_ARCHIVO_CMDM = getenv('COLUMNA_ARCHIVO_CMDM').split(',')
+
+#Tiempos máximos de espera en segundos (opcionales en .env).
+#Evitan que la tarea quede colgada indefinidamente si un servidor no responde.
+TIMEOUT_FTP = int(getenv('TIMEOUT_FTP', '120'))                    # por operación de red, no por transferencia completa
+TIMEOUT_SMTP = int(getenv('TIMEOUT_SMTP', '60'))
+TIMEOUT_SQL_CONEXION = int(getenv('TIMEOUT_SQL_CONEXION', '30'))   # inicio de sesión en SQL Server
+TIMEOUT_SQL_CONSULTA = int(getenv('TIMEOUT_SQL_CONSULTA', '600'))  # por sentencia; 0 = sin límite

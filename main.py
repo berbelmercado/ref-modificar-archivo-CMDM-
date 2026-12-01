@@ -37,6 +37,8 @@ Notas:
 from controlador.controlador_gestion_ftp import GestionFTP
 from controlador.controlador_gestion_correos import ControladorGestionCorreos
 from controlador.controlador_gestion_archivo_cmdm import ControladorGestionArchivoCmdm
+from vista.crear_log import crea_log
+import traceback
 
 
 def main():
@@ -79,5 +81,22 @@ def main():
     obj_gestion_correos.fn_correo_modificaciones()
 
 
+def ejecutar():
+    """
+    Ejecuta main() garantizando que cualquier excepción no controlada quede en el log
+    y genere el correo de error (el .exe corre sin consola, sin esto el fallo es silencioso).
+    """
+    try:
+        main()
+    except Exception:
+        crea_log(f"Error no controlado en la ejecución:\n{traceback.format_exc()}")
+        try:
+            ControladorGestionCorreos().fn_correo_error()
+        except Exception:
+            crea_log(
+                f"Error - No fue posible enviar el correo de error:\n{traceback.format_exc()}"
+            )
+
+
 if __name__ == "__main__":
-    main()
+    ejecutar()
