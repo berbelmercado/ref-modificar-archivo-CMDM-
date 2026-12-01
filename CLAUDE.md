@@ -8,25 +8,29 @@ Batch job (no UI, no tests) that processes the **CMDM** survey file: it download
 
 ## Commands
 
-Windows / PowerShell, using the project venv (`.venv`, built with Python 3.13):
+Windows / PowerShell, using the project venv (`.venv`, Python 3.13 from `C:\Program Files\Python313`):
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 pip install -r requeriments.txt      # note the filename's spelling
 python main.py                       # runs the full pipeline against the real FTP/DB/SMTP
+.\build_exe.ps1                      # builds output\<ddMMyyyy>\main\main.exe
 ```
 
-- There is no test suite or linter. `DOCUMENTACION/prueba.py` is an ad-hoc scratch script for manually exercising individual pieces (FTP, mail, `ProcesarArchivo` steps).
 - **Python 3.12+ is required**, despite the README saying 3.8+: the code uses f-strings that reuse the same quote type inside `{}` (e.g. `f'...{d['error']}'`).
 - Running `main.py` has real side effects: it deletes and replaces the file on the production FTP, writes to SQL tables, and sends emails. Don't run it casually.
-- Distributed as a Windows executable built with PyInstaller via auto-py-to-exe (`DOCUMENTACION/auto-py.json`): one-folder, windowed (no console), bundling `.env`, `config.py`, `backup/`, `log/`, `recursos/`. Builds go in `output/`.
+- **Testing:** there is no test suite or linter in the repo. The development machine has no network access to the production SQL Server, FTP or SMTP, so verify changes with mocks (fake cursor, `ConsultasSql.conectar_db_conexion`, FTP, SMTP, and a patched `crea_log` so the real `log/log.txt` is not written). State clearly what could not be tested against the real services; real validation happens on the production run. `DOCUMENTACION/prueba.py` is an old ad-hoc scratch script.
+- **Build:** `build_exe.ps1` runs PyInstaller (one-folder, windowed, no console). It refuses to build with uncommitted tracked changes, uses `logo.ico` from the repo root if present, and writes `VERSION_Y_DESPLIEGUE.txt` (commit + deploy steps) next to the exe. It deliberately does **not** bundle `.env`, `log/`, `backup/` or `recursos/`: when deploying, keep production's `_internal\.env`, `_internal\log\`, `_internal\backup\` and `_internal\recursos\`. `DOCUMENTACION/auto-py.json` is obsolete (paths from another machine).
+- `requeriments.txt` pins `setuptools==75.8.0`: setuptools 81+ drops `pkg_resources`, which `altgraph` (a PyInstaller 6.11.1 dependency) still imports. `build_exe.ps1` is saved as UTF-8 **with BOM** so Windows PowerShell 5.1 reads its accents correctly.
 
 ## Configuration
 
 - All settings (SQL/FTP/SMTP credentials, local paths, file names, email texts, and `COLUMNA_ARCHIVO_CMDM`, the comma-separated list of CMDM columns) come from `.env`, loaded by `config.py`. Modules read `config.X`; never hardcode these values.
 - Paths go through `servicios/resolver_rutas.resource_path()`, which resolves against `sys._MEIPASS` when frozen by PyInstaller and against the current working directory otherwise. Run from the repo root so the relative paths (`recursos/CMDM`, `log/log.txt`, `backup/...`) resolve.
 - The remote FTP directory is **not** in `.env`; it is read at runtime from `CONEXION..TADEM03_PARAMETROS` (`servicios/consultar_ruta_ftp.py`). The email recipients also come from that table.
-- SQL connections use pyodbc with `DRIVER={SQL Server}` (Windows ODBC).
+- SQL connections use pyodbc with `DRIVER={SQL Server}`, the legacy driver built into Windows (so the exe needs no extra ODBC install).
+- Timeouts come from `config.py` defaults (`TIMEOUT_FTP=120`, `TIMEOUT_SMTP=60`, `TIMEOUT_SQL_CONEXION=30`, `TIMEOUT_SQL_CONSULTA=600` per statement) and can be overridden in `.env`, where they are present but commented out.
+- On import, `config.py` creates the `log/`, `recursos/` and `backup/` folders if missing. Without the log folder no error could be recorded.
 
 ## Architecture
 
@@ -37,9 +41,9 @@ The package names follow an MVC-like split, though not strictly:
 - `servicios/`: small helpers (FTP path lookup, recipient lookup, `resource_path`).
 - `vista/`: outputs. SMTP email senders and `crea_log` (appends timestamped lines to `log/log.txt`).
 
-**Error convention:** functions don't raise. They return dicts such as `{'exito': bool, 'data': ..., 'error': ...}` (pipeline steps use `{'ok': bool, 'error': ...}`), log failures with `crea_log`, and callers branch on the flag. Keep to this pattern.
+**Error convention:** functions don't raise. They return dicts such as `{'exito': bool, 'data': ..., 'error': ...}` (pipeline steps use `{'ok': bool, 'error': ...}`), log failures with `crea_log`, and callers branch on the flag. Keep to this pattern. As a safety net, each pipeline step and `main()` (via `ejecutar()`) also catch unexpected exceptions, log the traceback and send the error email; the windowed exe would otherwise die silently.
 
-**Top-level flow (`main.py`):** download from FTP → `fn_gestion_archivo()` → delete the original on FTP → upload the new file → modifications email. Any failure sends the error email and stops.
+**Top-level flow (`main.py`):** download from FTP → `fn_gestion_archivo()` → delete the original on FTP → upload the new file → modifications email. Any failure sends the error email and stops. The download and upload use the same file name. The FTP keeps a copy of the original file, so the job does not need to back it up or restore it on the FTP.
 
 **Data pipeline (`ControladorGestionArchivoCmdm.fn_gestion_archivo`):** an ordered list of `_step(ctx)` methods sharing a `ctx` dict. The first step that fails stops the pipeline and gets logged. To change behavior, add, remove or reorder steps in the `pasos` list. Key domain logic:
 - The CMDM file is `;`-separated CSV, keyed on `SDI_VHCL.VIN`. A missing or empty download is valid: the pipeline continues with an empty DataFrame and the output is built from the DB alone.
@@ -48,9 +52,16 @@ The package names follow an MVC-like split, though not strictly:
 - Public-service vehicles are removed from the final file.
 - Outputs: the regenerated CMDM (overwrites `RUTA_GUARDAR_ARCHIVO`), an Excel report for the email (also inserted into `DATASTEWARD..historial_email`), and a backup of the original file at `backup/CMDM_<ddmmYYYY.HHMMSS>`.
 
+## SQL Server pitfalls
+
+- **Max 2100 parameters per statement (error 8003).** Never build `IN (?, ?, ...)` with one parameter per VIN directly. Write the query with a literal `{placeholders}` marker (not an f-string) and run it through `ConsultasSql._ejecutar_in_por_bloques`, which removes duplicates and executes in chunks of 2000. This error caused the production failure of 2026-12-01.
+- **`''` in a date column becomes `1900-01-01`.** pandas code fills missing dates with `""` for the email Excel. Before inserting, send `None` instead (see `fn_insertar_data_historial_email`, which converts `Fecha de entrega DDA` on a copy so the Excel stays unchanged). `historial_email.FechaEntregaDDA` accepts `NULL`.
+- **Commits are per step, not per run.** `ConsultasSql.desconectar()` always commits, and each step opens its own connection. A failure midway leaves earlier writes committed (inserts into `delta_cmdm_file`, `estado=1` updates) even though the file was never uploaded. Those VINs are then skipped by later runs, which only read `estado=0`.
+- Inserts into `delta_cmdm_file` are positional (`VALUES (...)` without a column list) and don't check for existing VINs: reprocessing the same file inserts duplicates. `typeToSize` must return exactly one entry per DataFrame column, in `INSERT` order.
+
 ## Repo notes
 
-- Git remote: `github.com/berbelmercado/ref-modificar-archivo-CMDM-` (public repo). `.gitignore` excludes `.env`, runtime data and `DOCUMENTACION/`.
+- Git remote: `github.com/berbelmercado/ref-modificar-archivo-CMDM-` (public repo). `.gitignore` excludes `.env`, runtime data, `DOCUMENTACION/` and `logo.ico` (brand logo; keep it out of the public repo).
 - `backup/`, `log/`, `output/`, and `recursos/CMDM` are runtime data or build artifacts, not source.
 - `DOCUMENTACION/` holds the Word user and technical manuals plus *older copies* of `main.py` and the CMDM controller. Edit the root-level modules, not those copies.
 - `.env` contains live credentials.
