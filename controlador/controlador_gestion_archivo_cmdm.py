@@ -103,11 +103,13 @@ class ControladorGestionArchivoCmdm:
             self._consultar_fechas_dda,
             self._aplicar_fechas,
             self._consultar_servicio_publico,
+            self._actualizar_delta_pub,
             self._consultar_reenvios,
             self._modificar_ho,
             self._preparar_info_email,
             self._consultar_info_email,
             self._generar_excel,
+            self._insertar_email_final,
             self._eliminar_publicos,
             self._generar_cmdm,
             self._generar_backup,
@@ -242,6 +244,18 @@ class ControladorGestionArchivoCmdm:
         ctx["df_publicos"] = r["data"]
         return {"ok": True}
 
+    def _actualizar_delta_pub(self, ctx):
+        if ctx["df_publicos"].empty:
+            return {"ok": True}
+
+        lista_vin = ctx["df_publicos"]["SDI_VHCL.VIN"].tolist()
+        r = self.__obj.fn_actualizar_estado_delta(lista_vin)
+
+        if not r["exito"]:
+            return {"ok": False, "error": r["error"]}
+
+        return {"ok": True}
+
     def _consultar_reenvios(self, ctx):
         r = self.__obj.fn_consultar_reenvios(self.__columnas_archivo_cmdm)
         if not r["exito"]:
@@ -292,6 +306,17 @@ class ControladorGestionArchivoCmdm:
         self.__obj.fn_generar_archivo_ecxel(
             ctx["df_email_final"], self.__ruta_archivo_correo
         )
+        return {"ok": True}
+
+    def _insertar_email_final(self, ctx):
+        if ctx["df_email_final"].empty:
+            return {"ok": True}
+
+        r = self.__obj.fn_insertar_data_historial_email(ctx["df_email_final"])
+
+        if not r["exito"]:
+            return {"ok": False, "error": r["error"]}
+
         return {"ok": True}
 
     def _eliminar_publicos(self, ctx):
