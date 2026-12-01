@@ -1,6 +1,6 @@
 from dotenv import load_dotenv
 from servicios.resolver_rutas import resource_path
-from os import getenv
+from os import getenv, makedirs, path
 
 #Cargamos el archivo .env
 load_dotenv(resource_path('.env'))
@@ -27,6 +27,11 @@ RUTA_GUARDAR_ARCHIVO_PR=resource_path(getenv('RUTA_GUARDAR_ARCHIVO_PR'))
 RUTA_ARCHIVO_BACUP=resource_path(getenv('RUTA_ARCHIVO_BACUP'))
 RUTA_ARCHIVO_CORREO=resource_path(getenv('RUTA_ARCHIVO_CORREO'))
 NOMBRE_ARCHIVO_CORREO= getenv('NOMBRE_ARCHIVO_CORREO')
+
+#Creamos las carpetas de trabajo si no existen (log, recursos, backup).
+#Sin la carpeta del log no se puede registrar ningún error y la tarea fallaría sin rastro.
+for _ruta in (RUTA_LOG, RUTA_GUARDAR_ARCHIVO, RUTA_GUARDAR_ARCHIVO_PR, RUTA_ARCHIVO_BACUP, RUTA_ARCHIVO_CORREO):
+    makedirs(path.dirname(_ruta), exist_ok=True)
 
 #Envío de correo
 CORREO_REMITENTE = getenv('CORREO_REMITENTE')
