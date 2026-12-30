@@ -27,7 +27,8 @@ class ConexionFTP:
         try:
             self.__ftp = ftplib.FTP(host = self.__host
                                   ,user = self.__user
-                                  ,passwd = self.__passwd)
+                                  ,passwd = self.__passwd
+                                  ,timeout = config.TIMEOUT_FTP)
 
             # Nos ubicamos en la ruta que nos interesa
             self.directorio = self.__ftp.cwd(self.__ruta_ftp)

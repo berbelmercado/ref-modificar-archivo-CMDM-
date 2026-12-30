@@ -65,7 +65,7 @@ def fn_correo_errores(correos):
                                 ,subtype="plain"
                                 ,filename=nombre_archivo)
 
-        smtp = smtplib.SMTP(servidor_smtp,port=puerto_servidor_smtp)
+        smtp = smtplib.SMTP(servidor_smtp,port=puerto_servidor_smtp,timeout=config.TIMEOUT_SMTP)
         smtp.starttls()
         smtp.sendmail(remitente
                     ,correos_destinatarios
