@@ -308,7 +308,9 @@ class ControladorGestionArchivoCmdm:
             return {"ok": False, "error": r["error"]}
 
         df = self.__obj.fn_fusionar_dataframes_merge(r["data"], ctx["df_email_pre"])
-        df = self.__obj.fn_columna_ho_email(df, ctx["df_mod_ho"])
+        df = self.__obj.fn_columna_ho_email(
+            df, ctx["df_mod_ho"]["SDI_VHCL.VIN"].tolist()
+        )
 
         ctx["df_email_final"] = df
         return {"ok": True}

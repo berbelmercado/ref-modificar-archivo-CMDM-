@@ -773,11 +773,19 @@ class ProcesarArchivo:
         --------
         dict: {'exito': True} o {'exito': False, 'error': ...}
         """
+        # Para el Excel del correo la fecha DDA vacía se deja como "", pero SQL Server
+        # convierte '' en 1900-01-01. En la BD se guarda NULL cuando no hay entrega.
+        df_insertar = df_email_final.copy()
+        if "Fecha de entrega DDA" in df_insertar.columns:
+            df_insertar["Fecha de entrega DDA"] = df_insertar["Fecha de entrega DDA"].map(
+                lambda v: None if (isinstance(v, str) and not v.strip()) or pd.isna(v) else v
+            )
+
         estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
 
         if estado_conexion:
             dic_retorno = self.__obj_consultas_sql.fn_insertar_data_email_final(
-                df_email_final
+                df_insertar
             )
             self.__obj_consultas_sql.desconectar()
 
