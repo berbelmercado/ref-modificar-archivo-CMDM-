@@ -62,18 +62,22 @@ def main():
         obj_gestion_correos.fn_correo_error()
         return
 
-    # Si el pipeline fue exitoso → continuamos con FTP
-    # Eliminamos el archivo original del FTP
-    retorno_eliminacion_ftp = obj_gestion_ftp.fn_eliminar_archivo_ftp()
+    # Los cambios en la base de datos siguen pendientes: solo se confirman cuando el archivo
+    # ya está en el FTP. Ante cualquier fallo se revierten y la próxima ejecución los reprocesa.
+    try:
+        # Eliminamos el archivo original del FTP y cargamos el nuevo archivo CMDM
+        archivo_cargado = (
+            obj_gestion_ftp.fn_eliminar_archivo_ftp()
+            and obj_gestion_ftp.fn_cargar_archivo_ftp()
+        )
+        cambios_guardados = (
+            archivo_cargado and obj_gestion_archivo.fn_confirmar_cambios()
+        )
+    finally:
+        # Sin efecto si los cambios ya se confirmaron
+        obj_gestion_archivo.fn_revertir_cambios()
 
-    if not retorno_eliminacion_ftp:
-        obj_gestion_correos.fn_correo_error()
-        return
-
-    # Cargamos nuevo archivo CMDM generado al FTP
-    retorno_carga_ftp = obj_gestion_ftp.fn_cargar_archivo_ftp()
-
-    if not retorno_carga_ftp:
+    if not cambios_guardados:
         obj_gestion_correos.fn_correo_error()
         return
 

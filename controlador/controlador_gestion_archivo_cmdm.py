@@ -89,10 +89,17 @@ class ControladorGestionArchivoCmdm:
     #                PIPELINE PRINCIPAL
     # ==================================================
     def fn_gestion_archivo(self):
+        """
+        Ejecuta los pasos en orden dentro de una sola transacción.
 
+        Si termina bien, los cambios en la base de datos quedan PENDIENTES: main() debe llamar
+        a fn_confirmar_cambios() después de subir el archivo al FTP, o a fn_revertir_cambios()
+        si la subida falla. Si falla un paso, los cambios se revierten aquí mismo.
+        """
         contexto = {}
 
         pasos = [
+            self._abrir_transaccion,
             self._validar_archivo,
             self._leer_archivo_si_existe,
             self._tratar_datos,
@@ -126,17 +133,40 @@ class ControladorGestionArchivoCmdm:
                 crea_log(
                     f"Error no controlado en {paso.__name__}:\n{traceback.format_exc()}"
                 )
+                self.fn_revertir_cambios()
                 return {"error": True, "tamano": False}
 
             if not res["ok"]:
                 crea_log(f"Error en {paso.__name__}: {res['error']}")
+                self.fn_revertir_cambios()
                 return {"error": True, "tamano": False}
 
         return {"error": False, "tamano": True}
 
+    def fn_confirmar_cambios(self):
+        """Confirma los cambios en la base de datos. Retorna True o False y registra el error."""
+        res = self.__obj.fn_confirmar_cambios()
+        if not res["exito"]:
+            crea_log(
+                "Error - El archivo se cargó al FTP, pero no se pudieron confirmar los cambios "
+                f"en la base de datos: {res['error']}"
+            )
+        return res["exito"]
+
+    def fn_revertir_cambios(self):
+        """Descarta los cambios pendientes. No hace nada si no hay transacción abierta."""
+        res = self.__obj.fn_revertir_cambios()
+        if not res["exito"]:
+            crea_log(f"Error - Falló el rollback en la base de datos: {res['error']}")
+        return res["exito"]
+
     # ==================================================
     #            DEFINICIÓN DE CADA ETAPA
     # ==================================================
+
+    def _abrir_transaccion(self, ctx):
+        r = self.__obj.fn_abrir_transaccion()
+        return {"ok": r["exito"], "error": r["error"]}
 
     def _validar_archivo(self, ctx):
         ctx["archivo_tiene_contenido"] = self.__obj.archivo_vacio(

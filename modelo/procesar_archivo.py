@@ -48,7 +48,8 @@ Métodos:
 
 Notas:
 ------
-- Todos los métodos que interactúan con la base de datos gestionan la conexión y desconexión automáticamente.
+- Los métodos que usan la base de datos comparten una conexión: se abre con fn_abrir_transaccion() y termina con
+  fn_confirmar_cambios() o fn_revertir_cambios(). La excepción es fn_consul_info_email, que usa una conexión propia.
 - El módulo está diseñado para ser utilizado en el flujo principal de procesamiento y generación de reportes CMDM.
 - Los métodos devuelven diccionarios con claves 'exito', 'data' y 'error' para facilitar el manejo de resultados y errores.
 
@@ -69,6 +70,30 @@ class ProcesarArchivo:
 
     def __init__(self):
         self.__obj_consultas_sql = ConsultasSql()
+
+    def fn_abrir_transaccion(self):
+        """
+        Abre la única conexión de la ejecución. Todas las escrituras quedan pendientes
+        hasta fn_confirmar_cambios() y se descartan con fn_revertir_cambios().
+
+        Returns:
+        --------
+        dict: {'exito': bool, 'error': ...}
+        """
+        estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
+        return {"exito": estado_conexion, "error": mensaje_error}
+
+    def fn_confirmar_cambios(self):
+        """Confirma los cambios y cierra la conexión. Retorna {'exito': bool, 'error': ...}"""
+        res = self.__obj_consultas_sql.confirmar()
+        self.__obj_consultas_sql.desconectar()
+        return res
+
+    def fn_revertir_cambios(self):
+        """Descarta los cambios y cierra la conexión. Retorna {'exito': bool, 'error': ...}"""
+        res = self.__obj_consultas_sql.revertir()
+        self.__obj_consultas_sql.desconectar()
+        return res
 
     def archivo_vacio(self, ruta_archivo):
         """
@@ -171,33 +196,12 @@ class ProcesarArchivo:
                 "error": None,
             }  # Sin VINs → retornamos lista vacía
 
-        Lista_vin_dda = []
-        estado_conexion, mensaje_error = (
-            self.__obj_consultas_sql.conectar_db_conexion()
-        )  # Conectamos a la base de datos|
+        # Consultamos vin en tabla reporte dda
+        res = self.__obj_consultas_sql.fn_consulta_estado_dda(lista_vin)
+        if not res["exito"]:
+            return {"exito": False, "data": None, "error": res["error"]}
 
-        if estado_conexion:
-
-            # Consultamos vin en tabla reporte dda
-            dic_consulta_resultado = self.__obj_consultas_sql.fn_consulta_estado_dda(
-                lista_vin
-            )
-
-            if dic_consulta_resultado["exito"]:
-
-                Lista_vin_dda = [i[0] for i in dic_consulta_resultado["data"]]
-
-                self.__obj_consultas_sql.desconectar()
-
-                return {"exito": True, "data": Lista_vin_dda, "error": None}
-            else:
-                return {
-                    "exito": False,
-                    "data": None,
-                    "error": dic_consulta_resultado["error"],
-                }
-
-        return {"exito": False, "data": None, "error": mensaje_error}
+        return {"exito": True, "data": [i[0] for i in res["data"]], "error": None}
 
     def fn_separar_vin(self, Lista_vin_dda, dataframe):
         """
@@ -231,21 +235,7 @@ class ProcesarArchivo:
         --------
         dict: {'exito': True} o {'exito': False, 'error': ...}
         """
-        estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
-
-        if estado_conexion:
-            dic_retorno = self.__obj_consultas_sql.fn_insertar_vin_delta_cmdm(
-                dataframe_vin_no_dda
-            )
-            self.__obj_consultas_sql.desconectar()
-
-            if dic_retorno["exito"]:
-                return {"exito": True}
-            else:
-                return {"exito": dic_retorno["exito"], "error": dic_retorno["error"]}
-        else:
-            # dic_retorno no existe si falló la conexión
-            return {"exito": False, "error": mensaje_error}
+        return self.__obj_consultas_sql.fn_insertar_vin_delta_cmdm(dataframe_vin_no_dda)
 
     def fn_consultar_data_delta_cmdm(self, columnas):
         """
@@ -260,28 +250,14 @@ class ProcesarArchivo:
         --------
         dict: {'exito': True, 'data': dataframe_lista_cmdm} o {'exito': False, 'error': ...}
         """
-        # Conectamos a la base de datos
-        estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
+        # Validamos si el vin ya cuenta con entrega en DDA
+        res = self.__obj_consultas_sql.fn_validar_vin_cmdm_dda()
+        if not res["exito"]:
+            return {"exito": False, "error": res["error"]}
 
-        if estado_conexion:
-            # Validamos si el vin ya cuenta con entrega en DDA
-            dic_retorno_delta = self.__obj_consultas_sql.fn_validar_vin_cmdm_dda()
-            self.__obj_consultas_sql.desconectar()
-
-            if dic_retorno_delta["exito"]:
-
-                lista_vin_dda = [[j for j in i] for i in dic_retorno_delta["data"]]
-
-                # Creamos dataframe con la respuesta de la consulta
-                dataframe_lista_cmdm = pd.DataFrame(lista_vin_dda, columns=columnas)
-
-                return {"exito": True, "data": dataframe_lista_cmdm}
-            else:
-
-                return {"exito": False, "error": dic_retorno_delta["error"]}
-
-        else:
-            return {"exito": False, "error": mensaje_error}
+        # Creamos dataframe con la respuesta de la consulta
+        filas = [list(fila) for fila in res["data"]]
+        return {"exito": True, "data": pd.DataFrame(filas, columns=columnas)}
 
     def fn_actualizar_estado_delta(self, lista_vin):
         """
@@ -295,17 +271,7 @@ class ProcesarArchivo:
         --------
         dict: {'exito': True} o {'exito': False, 'error': ...}
         """
-        estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
-
-        if estado_conexion:
-            dic_retorno = self.__obj_consultas_sql.fn_actu_estado_cmdm(lista_vin)
-            self.__obj_consultas_sql.desconectar()
-            if dic_retorno["exito"]:
-                return {"exito": True}
-            else:
-                return {"exito": False, "error": dic_retorno["error"]}
-        else:
-            return {"exito": False, "error": mensaje_error}
+        return self.__obj_consultas_sql.fn_actu_estado_cmdm(lista_vin)
 
     def fn_fusionar_dataframes(self, dataframe1, dataframe2):
         """
@@ -361,30 +327,16 @@ class ProcesarArchivo:
         --------
         dict: {'exito': True, 'data': dataframe_vin_fecha_entrega} o {'exito': False, 'error': ...}
         """
-        # Conectamos a la base de datos
-        estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
+        # Consultamos la fecha de entrega DDA de cada vin
+        res = self.__obj_consultas_sql.fn_consultar_fechas_vin(lista_vin_dda_fecha)
+        if not res["exito"]:
+            return {"exito": False, "error": res["error"]}
 
-        if estado_conexion:
-
-            dic_retorno_fecha_dda = self.__obj_consultas_sql.fn_consultar_fechas_vin(
-                lista_vin_dda_fecha
-            )
-
-            if dic_retorno_fecha_dda["exito"]:
-                self.__obj_consultas_sql.desconectar()
-
-                list_vin_fecha = [[j for j in i] for i in dic_retorno_fecha_dda["data"]]
-                # Creamos dataframe con la respuesta de la consulta
-                dataframe_vin_fecha_entrega = pd.DataFrame(
-                    list_vin_fecha,
-                    columns=["SDI_VHCL.VIN", "FECHA_DATE", "FECHA_DATETIME"],
-                )
-                return {"exito": True, "data": dataframe_vin_fecha_entrega}
-            else:
-                self.__obj_consultas_sql.desconectar()
-                return {"exito": False, "error": dic_retorno_fecha_dda["error"]}
-        else:
-            return {"exito": False, "error": mensaje_error}
+        # Creamos dataframe con la respuesta de la consulta
+        filas = [list(fila) for fila in res["data"]]
+        return {"exito": True, "data": pd.DataFrame(
+            filas, columns=["SDI_VHCL.VIN", "FECHA_DATE", "FECHA_DATETIME"]
+        )}
 
     def fn_fusionar_dataframes_merge(self, dataframe1, dataframe2):
         """
@@ -446,33 +398,14 @@ class ProcesarArchivo:
         --------
         dict: {'exito': True, 'data': dataframe_lista_cmdm} o {'exito': False, 'error': ...}
         """
-        lista_vin_reenvio = []
+        # Validamos si hay vines marcados para reenvio
+        res = self.__obj_consultas_sql.fn_reenvio_vin_cmdm()
+        if not res["exito"]:
+            return {"exito": False, "error": res["error"]}
 
-        # Conectamos a la base de datos
-        estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
-
-        if estado_conexion:
-            # Validamos si hay vines marcados para reenvio
-            dic_retorno_reenvio = self.__obj_consultas_sql.fn_reenvio_vin_cmdm()
-            self.__obj_consultas_sql.desconectar()
-
-            if dic_retorno_reenvio["exito"]:
-
-                lista_vin_reenvio = [
-                    [j for j in i] for i in dic_retorno_reenvio["data"]
-                ]
-
-                # Creamos dataframe con la respuesta de la consulta
-                dataframe_lista_cmdm = pd.DataFrame(lista_vin_reenvio, columns=columnas)
-
-                return {"exito": True, "data": dataframe_lista_cmdm}
-
-            else:
-
-                return {"exito": False, "error": dic_retorno_reenvio["error"]}
-
-        else:
-            return {"exito": False, "error": mensaje_error}
+        # Creamos dataframe con la respuesta de la consulta
+        filas = [list(fila) for fila in res["data"]]
+        return {"exito": True, "data": pd.DataFrame(filas, columns=columnas)}
 
     def fn_prep_info_email(
         self,
@@ -561,70 +494,58 @@ class ProcesarArchivo:
         --------
         dict: {'exito': True, 'data': dataframe_email} o {'exito': False, 'error': ...}
         """
+        # Usa una conexión propia, de solo lectura: ante un interbloqueo (error 1205) SQL Server
+        # revierte la transacción completa, y reintentar dentro de la principal perdería en
+        # silencio las escrituras de los pasos anteriores.
         intentos = 3
         for i in range(intentos):
-            # Conectamos a la base de datos
-            estado_conexion, mensaje_error = (
-                self.__obj_consultas_sql.conectar_db_conexion()
-            )
-            if estado_conexion:
-                # Validamos si el vin ya cuenta con entrega en DDA
-                dic_retorno_email = self.__obj_consultas_sql.fn_consulta_info_vin_email(
-                    lista_vin_email
-                )
-
-                if dic_retorno_email["exito"]:
-
-                    self.__obj_consultas_sql.desconectar()
-
-                    lista_vin_email = [
-                        [j for j in i] for i in dic_retorno_email["data"]
-                    ]
-
-                    # Creamos dataframe con la respuesta de la consulta
-                    dataframe_email = pd.DataFrame(
-                        lista_vin_email,
-                        columns=[
-                            "N° Identificación",
-                            "Nombre Cliente",
-                            "Apellido Cliente",
-                            "Correo Extranet",
-                            "Celular Cliente",
-                            "SDI_VHCL.VIN",
-                            "Tipo Servicio",
-                            "Código BIR",
-                            "Concesionario",
-                            "Fecha de entrega Extranet",
-                            "Razón",
-                            "Acuerdo Email",
-                            "Acuerdo Cod Postal",
-                            "Acuerto Telefono",
-                            "Acuerto SMS",
-                            "Tipo Persona",
-                            "Describción Política",
-                            "Fecha de entrega DDA",
-                        ],
-                    )
-                    # Manejamos los datos nulos
-                    if "Fecha de entrega DDA" in dataframe_email.columns:
-                        dataframe_email["Fecha de entrega DDA"] = dataframe_email[
-                            "Fecha de entrega DDA"
-                        ].fillna("")
-
-                    return {"exito": True, "data": dataframe_email}
-                else:
-                    if "1205" in str(dic_retorno_email["error"]) and i < intentos - 1:
-                        sleep(10)  # Espera antes de reintentar
-                        continue
-
-                    return {"exito": False, "error": dic_retorno_email["error"]}
-            else:
+            obj_consulta = ConsultasSql()
+            estado_conexion, mensaje_error = obj_consulta.conectar_db_conexion()
+            if not estado_conexion:
                 return {"exito": False, "error": mensaje_error}
-        return {
-            "exito": False,
-            "error": "Error al consultar información para email: "
-            + str(dic_retorno_email["error"]),
-        }
+
+            try:
+                res = obj_consulta.fn_consulta_info_vin_email(lista_vin_email)
+            finally:
+                obj_consulta.desconectar()
+
+            if res["exito"]:
+                break
+            if "1205" not in str(res["error"]) or i == intentos - 1:
+                return {"exito": False, "error": res["error"]}
+            sleep(10)  # Espera antes de reintentar
+
+        # Creamos dataframe con la respuesta de la consulta
+        dataframe_email = pd.DataFrame(
+            [list(fila) for fila in res["data"]],
+            columns=[
+                "N° Identificación",
+                "Nombre Cliente",
+                "Apellido Cliente",
+                "Correo Extranet",
+                "Celular Cliente",
+                "SDI_VHCL.VIN",
+                "Tipo Servicio",
+                "Código BIR",
+                "Concesionario",
+                "Fecha de entrega Extranet",
+                "Razón",
+                "Acuerdo Email",
+                "Acuerdo Cod Postal",
+                "Acuerto Telefono",
+                "Acuerto SMS",
+                "Tipo Persona",
+                "Describción Política",
+                "Fecha de entrega DDA",
+            ],
+        )
+
+        # Manejamos los datos nulos
+        dataframe_email["Fecha de entrega DDA"] = dataframe_email[
+            "Fecha de entrega DDA"
+        ].fillna("")
+
+        return {"exito": True, "data": dataframe_email}
 
     def fn_columna_ho_email(self, dataframe_email, lista_vin_ho_si):
         """
@@ -723,28 +644,14 @@ class ProcesarArchivo:
         --------
         dict: {'exito': True, 'data': dataframe_lista_cmdm_publico} o {'exito': False, 'error': ...}
         """
-        # Conectamos a la base de datos
-        estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
+        # Validamos si el vin ya cuenta con entrega en DDA y es servicio diferente a particular
+        res = self.__obj_consultas_sql.fn_validar_vin_dda_publicos()
+        if not res["exito"]:
+            return {"exito": False, "error": res["error"]}
 
-        if estado_conexion:
-            # Validamos si el vin ya cuenta con entrega en DDA y es servicio diferente a particular
-            dic_retorno_delta = self.__obj_consultas_sql.fn_validar_vin_dda_publicos()
-            self.__obj_consultas_sql.desconectar()
-
-            if dic_retorno_delta["exito"]:
-
-                lista_vin_dda = [i[0] for i in dic_retorno_delta["data"]]
-
-                # Creamos dataframe con la respuesta de la consulta
-                dataframe_lista_cmdm_publico = pd.DataFrame(
-                    lista_vin_dda, columns=["SDI_VHCL.VIN"]
-                )
-
-                return {"exito": True, "data": dataframe_lista_cmdm_publico}
-            else:
-                return {"exito": False, "error": dic_retorno_delta["error"]}
-        else:
-            return {"exito": False, "error": mensaje_error}
+        # Creamos dataframe con la respuesta de la consulta
+        filas = [list(fila) for fila in res["data"]]
+        return {"exito": True, "data": pd.DataFrame(filas, columns=["SDI_VHCL.VIN"])}
 
     def fn_eliminar_pub_cmdm(self, dataframe):
         """
@@ -781,18 +688,4 @@ class ProcesarArchivo:
                 lambda v: None if (isinstance(v, str) and not v.strip()) or pd.isna(v) else v
             )
 
-        estado_conexion, mensaje_error = self.__obj_consultas_sql.conectar_db_conexion()
-
-        if estado_conexion:
-            dic_retorno = self.__obj_consultas_sql.fn_insertar_data_email_final(
-                df_insertar
-            )
-            self.__obj_consultas_sql.desconectar()
-
-            if dic_retorno["exito"]:
-                return {"exito": True}
-            else:
-                return {"exito": dic_retorno["exito"], "error": dic_retorno["error"]}
-        else:
-            # dic_retorno no existe si falló la conexión
-            return {"exito": False, "error": mensaje_error}
+        return self.__obj_consultas_sql.fn_insertar_data_email_final(df_insertar)

@@ -17,6 +17,7 @@ class BdSimulada:
         self.entregados, self.delta, self.reenvios, self.publicos = [], [], [], []
         self.insertados, self.actualizados, self.historial = [], [], None
         self.falla_email = False
+        self.transacciones = []
 
 
 @pytest.fixture
@@ -46,6 +47,8 @@ def bd(monkeypatch):
     simulados = {
         "conectar_db_conexion": lambda _: (True, None),
         "desconectar": lambda _: None,
+        "confirmar": lambda _: (b.transacciones.append("commit"), ok())[1],
+        "revertir": lambda _: (b.transacciones.append("rollback"), ok())[1],
         "fn_consulta_estado_dda": lambda _, l: ok([(v,) for v in l if v in b.entregados]),
         "fn_insertar_vin_delta_cmdm": insertar_delta,
         "fn_validar_vin_cmdm_dda": lambda _: ok([tuple(f.values()) for f in b.delta]),
@@ -93,6 +96,7 @@ def test_flujo_completo(bd, tmp_path):
     assert bd.insertados == ["PENDIENTE"]
     assert bd.actualizados == ["DELTA"]
     assert len(list(tmp_path.glob("backup_*"))) == 1
+    assert bd.transacciones == []  # Confirmar le corresponde a main(), tras la carga al FTP
 
 
 def test_cambio_ho_marca_solo_los_vin_modificados(bd, tmp_path):
@@ -122,8 +126,8 @@ def test_historial_recibe_null_sin_fecha_dda(bd):
     assert bd.historial["Fecha de entrega DDA"].tolist() == [None]
 
 
-def test_reenvio_comportamiento_actual(bd):
-    """Fija lo que ocurre hoy: sin fecha DDA y sin pasar a estado=1 (por confirmar)."""
+def test_reenvio_viaja_sin_fecha_dda_ni_estado(bd):
+    """Es intencional: el reenvío fuerza el viaje de datos aunque no haya entrega en DDA."""
     bd.reenvios = [fila_cmdm("REENVIO", **{"SDI_VHCL.DLVRY_DT": "original"})]
     assert ejecutar_pipeline()["error"] is False
     assert leer_cmdm().loc["REENVIO", "SDI_VHCL.DLVRY_DT"] == "original"
@@ -136,38 +140,66 @@ def test_fallo_en_un_paso_detiene_el_pipeline(bd):
     bd.falla_email = True
     assert ejecutar_pipeline()["error"] is True
     assert bd.historial is None
+    assert bd.transacciones == ["rollback"]
     assert open(config.RUTA_GUARDAR_ARCHIVO).read() == original
     assert "fallo simulado" in open(config.RUTA_LOG).read()
+
+
+def test_interbloqueo_en_info_email_se_reintenta(bd, monkeypatch):
+    escribir_cmdm(fila_cmdm("A"))
+    bd.entregados = ["A"]
+    respuestas = [
+        {"exito": False, "error": "(1205) deadlock"},
+        {"exito": True, "data": [fila_email("A")]},
+    ]
+    monkeypatch.setattr("modelo.procesar_archivo.sleep", lambda _: None)
+    monkeypatch.setattr(
+        ConsultasSql, "fn_consulta_info_vin_email", lambda *_: respuestas.pop(0)
+    )
+    assert ejecutar_pipeline()["error"] is False
+    assert respuestas == [] and bd.transacciones == []
 
 
 @pytest.mark.parametrize(
     "falla, esperado",
     [
-        (None, ["descargar", "procesar", "eliminar", "cargar", "correo_ok"]),
-        ("descargar", ["descargar", "correo_error"]),
-        ("procesar", ["descargar", "procesar", "correo_error"]),
-        ("eliminar", ["descargar", "procesar", "eliminar", "correo_error"]),
-        ("cargar", ["descargar", "procesar", "eliminar", "cargar", "correo_error"]),
+        (None, "descargar procesar eliminar cargar confirmar revertir correo_ok"),
+        ("descargar", "descargar correo_error"),
+        ("procesar", "descargar procesar correo_error"),
+        ("eliminar", "descargar procesar eliminar revertir correo_error"),
+        ("cargar", "descargar procesar eliminar cargar revertir correo_error"),
+        ("confirmar", "descargar procesar eliminar cargar confirmar revertir correo_error"),
     ],
 )
 def test_main_orden_y_errores(monkeypatch, falla, esperado):
+    assert ejecutar_main(monkeypatch, falla) == esperado.split()
+
+
+def test_main_revierte_si_la_carga_lanza_una_excepcion(monkeypatch):
+    llamadas = ejecutar_main(monkeypatch, "cargar", excepcion=True)
+    assert llamadas == "descargar procesar eliminar cargar revertir correo_error".split()
+
+
+def ejecutar_main(monkeypatch, falla, excepcion=False):
     llamadas = []
 
-    def paso(nombre, resultado):
-        return lambda _: (llamadas.append(nombre), resultado)[1]
+    def paso(clase, metodo, nombre, resultado=True):
+        def simulado(_):
+            llamadas.append(nombre)
+            if excepcion and nombre == falla:
+                raise RuntimeError("fallo inesperado")
+            return resultado
 
-    for nombre in ("descargar", "eliminar", "cargar"):
-        monkeypatch.setattr(
-            main.GestionFTP, f"fn_{nombre}_archivo_ftp", paso(nombre, nombre != falla)
-        )
-    monkeypatch.setattr(
-        main.ControladorGestionArchivoCmdm,
-        "fn_gestion_archivo",
-        paso("procesar", {"error": falla == "procesar"}),
-    )
+        monkeypatch.setattr(clase, metodo, simulado)
+
+    archivo = main.ControladorGestionArchivoCmdm
     correos = main.ControladorGestionCorreos
-    monkeypatch.setattr(correos, "fn_correo_modificaciones", paso("correo_ok", None))
-    monkeypatch.setattr(correos, "fn_correo_error", paso("correo_error", None))
-
+    for nombre in ("descargar", "eliminar", "cargar"):
+        paso(main.GestionFTP, f"fn_{nombre}_archivo_ftp", nombre, nombre != falla)
+    paso(archivo, "fn_gestion_archivo", "procesar", {"error": falla == "procesar"})
+    paso(archivo, "fn_confirmar_cambios", "confirmar", falla != "confirmar")
+    paso(archivo, "fn_revertir_cambios", "revertir")
+    paso(correos, "fn_correo_modificaciones", "correo_ok")
+    paso(correos, "fn_correo_error", "correo_error")
     main.ejecutar()
-    assert llamadas == esperado
+    return llamadas

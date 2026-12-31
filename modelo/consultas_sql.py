@@ -20,7 +20,9 @@ Atributos:
 Métodos:
 --------
 - conectar_db_conexion(self): Conecta a la base de datos SQL Server.
-- desconectar(self): Desconecta y cierra la conexión a la base de datos.
+- desconectar(self): Cierra la conexión sin confirmar los cambios pendientes.
+- confirmar(self): Guarda los cambios de la transacción (commit).
+- revertir(self): Descarta los cambios sin confirmar (rollback).
 - fn_consultar_ruta_ftp(self): Consulta la ruta FTP desde la base de datos.
 - fn_consultar_fechas_vin(self, lista_vin): Consulta las fechas de entrega DDA para una lista de VINs.
 - fn_consultar_destinatarios(self): Consulta los destinatarios de correos electrónicos.
@@ -90,11 +92,58 @@ class ConsultasSql:
 
     def desconectar(self):
         """
-        Desconecta y cierra la conexión a la base de datos.
+        Cierra la conexión a la base de datos, si está abierta.
+
+        No confirma los cambios: lo que no se haya guardado con confirmar() se descarta.
         """
-        self.__cursor.commit()  # Ejecutamos los cambios
-        self.__cursor.close()  # Cerramos cursor
-        self.__conexion.close()  # Cerramos la conexion
+        conexion, self.__conexion, self.__cursor = self.__conexion, None, None
+        if conexion is not None:
+            try:
+                conexion.close()
+            except pyodbc.Error:
+                pass  # Conexión ya caída: SQL Server revierte lo pendiente
+
+    def confirmar(self):
+        """
+        Guarda de forma definitiva los cambios hechos desde que se abrió la conexión.
+
+        Returns:
+        --------
+        dict: {'exito': True, 'error': None} o {'exito': False, 'error': ex}
+        """
+        try:
+            self.__conexion.commit()
+            return {"exito": True, "error": None}
+        except Exception as ex:
+            return {"exito": False, "error": ex}
+
+    def revertir(self):
+        """
+        Descarta los cambios sin confirmar. No hace nada si no hay conexión abierta.
+
+        Returns:
+        --------
+        dict: {'exito': True, 'error': None} o {'exito': False, 'error': ex}
+        """
+        try:
+            if self.__conexion is not None:
+                self.__conexion.rollback()
+            return {"exito": True, "error": None}
+        except Exception as ex:
+            return {"exito": False, "error": ex}
+
+    def _insertar_dataframe(self, sql_query, dataframe):
+        """
+        Ejecuta un INSERT parametrizado con todas las filas del DataFrame.
+
+        El cursor se comparte durante toda la ejecución y setinputsizes() se conserva
+        entre sentencias, por eso los tamaños se limpian siempre al terminar.
+        """
+        try:
+            self.__cursor.setinputsizes(self.typeToSize(dataframe))
+            self.__cursor.executemany(sql_query, dataframe.values.tolist())
+        finally:
+            self.__cursor.setinputsizes(None)
 
     # SQL Server admite como máximo 2100 parámetros por consulta (error 8003).
     # Las consultas con IN (...) se ejecutan en bloques por debajo de ese límite.
@@ -257,8 +306,7 @@ class ConsultasSql:
         query_sql = f"INSERT INTO DATASTEWARD..delta_cmdm_file VALUES {param}"
 
         try:
-            self.__cursor.setinputsizes(self.typeToSize(df_vin_no_dda))
-            self.__cursor.executemany(query_sql, df_vin_no_dda.values.tolist())
+            self._insertar_dataframe(query_sql, df_vin_no_dda)
 
             return {"exito": True, "error": None}
 
@@ -515,8 +563,7 @@ class ConsultasSql:
             """
 
         try:
-            self.__cursor.setinputsizes(self.typeToSize(df_email_final))
-            self.__cursor.executemany(query_sql, df_email_final.values.tolist())
+            self._insertar_dataframe(query_sql, df_email_final)
 
             return {"exito": True, "error": None}
         except Exception as e:
