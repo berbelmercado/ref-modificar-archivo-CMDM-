@@ -76,7 +76,7 @@ class ProcesarArchivo:
         Abre la única conexión de la ejecución. Todas las escrituras quedan pendientes
         hasta fn_confirmar_cambios() y se descartan con fn_revertir_cambios().
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': bool, 'error': ...}
         """
@@ -112,12 +112,12 @@ class ProcesarArchivo:
         """
         Lee el archivo CSV y retorna un DataFrame con una columna adicional 'ESTADO'.
 
-        Parameters:
+        Parámetros:
         -----------
         ruta_archivo : str
             Ruta del archivo CSV.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': dataframe} o {'exito': False, 'data': None}
         """
@@ -137,11 +137,11 @@ class ProcesarArchivo:
         """
         Trata valores nulos en columnas específicas y normaliza los datos.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe : pandas.DataFrame
 
-        Returns:
+        Retorna:
         --------
         pandas.DataFrame: DataFrame con datos tratados.
         """
@@ -180,12 +180,12 @@ class ProcesarArchivo:
         """
         Consulta VINs entregados en DDA en la base de datos.
 
-        Parameters:
+        Parámetros:
         -----------
         lista_vin : list
             Lista de VINs a consultar.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': Lista_vin_dda, 'error': None} o {'exito': False, ...}
         """
@@ -207,13 +207,13 @@ class ProcesarArchivo:
         """
         Separa VINs entregados y no entregados en DDA.
 
-        Parameters:
+        Parámetros:
         -----------
         Lista_vin_dda : list
             Lista de VINs entregados en DDA.
         dataframe : pandas.DataFrame
 
-        Returns:
+        Retorna:
         --------
         tuple: (dataframe_vin_no_dda, dataframe_vin_dda)
         """
@@ -227,11 +227,11 @@ class ProcesarArchivo:
         """
         Inserta los datos de los VINs que no están en DDA en la base de datos.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe_vin_no_dda : pandas.DataFrame
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True} o {'exito': False, 'error': ...}
         """
@@ -241,12 +241,12 @@ class ProcesarArchivo:
         """
         Consulta los datos de la tabla delta_cmdm_file.
 
-        Parameters:
+        Parámetros:
         -----------
         columnas : list
             Lista de nombres de columnas para el DataFrame.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': dataframe_lista_cmdm} o {'exito': False, 'error': ...}
         """
@@ -263,11 +263,11 @@ class ProcesarArchivo:
         """
         Actualiza el estado de los VINs en la tabla delta_cmdm_file.
 
-        Parameters:
+        Parámetros:
         -----------
         lista_vin : list
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True} o {'exito': False, 'error': ...}
         """
@@ -277,11 +277,11 @@ class ProcesarArchivo:
         """
         Fusiona dos DataFrames por concatenación.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe1, dataframe2 : pandas.DataFrame
 
-        Returns:
+        Retorna:
         --------
         pandas.DataFrame: DataFrame fusionado.
         """
@@ -319,11 +319,11 @@ class ProcesarArchivo:
         """
         Consulta fechas de entrega DDA para una lista de VINs.
 
-        Parameters:
+        Parámetros:
         -----------
         lista_vin_dda_fecha : list
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': dataframe_vin_fecha_entrega} o {'exito': False, 'error': ...}
         """
@@ -342,11 +342,11 @@ class ProcesarArchivo:
         """
         Fusiona dos DataFrames por la columna VIN usando merge.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe1, dataframe2 : pandas.DataFrame
 
-        Returns:
+        Retorna:
         --------
         pandas.DataFrame: DataFrame fusionado.
         """
@@ -356,11 +356,11 @@ class ProcesarArchivo:
         """
         Actualiza fechas en el DataFrame según información de entrega.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe_vin_dda : pandas.DataFrame
 
-        Returns:
+        Retorna:
         --------
         pandas.DataFrame: DataFrame con fechas actualizadas.
         """
@@ -390,11 +390,11 @@ class ProcesarArchivo:
         """
         Consulta VINs marcados para reenvío.
 
-        Parameters:
+        Parámetros:
         -----------
         columnas : list
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': dataframe_lista_cmdm} o {'exito': False, 'error': ...}
         """
@@ -419,11 +419,11 @@ class ProcesarArchivo:
         Prepara un DataFrame con la información de VIN y su estado de entrega DDA.
         Todos los parámetros son opcionales y pueden ser None o DataFrame vacío.
 
-        Parameters:
+        Parámetros:
         -----------
-        dataframe_vin_no_dda, dataframe_vin_dda_email, dataframe_lista_cmdm, dataframe_reenvios_cmdm, dataframe_servicio_publico : pandas.DataFrame or None
+        dataframe_vin_no_dda, dataframe_vin_dda_email, dataframe_lista_cmdm, dataframe_reenvios_cmdm, dataframe_servicio_publico : pandas.DataFrame o None
 
-        Returns:
+        Retorna:
         --------
         pandas.DataFrame: DataFrame con información para correo.
         """
@@ -486,11 +486,11 @@ class ProcesarArchivo:
         """
         Consulta información detallada de VINs para envío de correos.
 
-        Parameters:
+        Parámetros:
         -----------
         lista_vin_email : list
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': dataframe_email} o {'exito': False, 'error': ...}
         """
@@ -551,12 +551,12 @@ class ProcesarArchivo:
         """
         Agrega columna 'Cambio HO' indicando si el VIN tuvo modificación.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe_email : pandas.DataFrame
         lista_vin_ho_si : list
 
-        Returns:
+        Retorna:
         --------
         pandas.DataFrame: DataFrame con columna 'Cambio HO'.
         """
@@ -572,12 +572,12 @@ class ProcesarArchivo:
         """
         Genera archivo Excel con la información de correo.
 
-        Parameters:
+        Parámetros:
         -----------
         df_email : pandas.DataFrame
         ruta_excel : str
 
-        Returns:
+        Retorna:
         --------
         None
         """
@@ -594,12 +594,12 @@ class ProcesarArchivo:
         """
         Genera archivo CSV CMDM final.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe_file_cmdm : pandas.DataFrame
         ruta_csv_cmdm : str
 
-        Returns:
+        Retorna:
         --------
         None
         """
@@ -615,12 +615,12 @@ class ProcesarArchivo:
         """
         Genera archivo backup del CMDM con fecha, hora, minutos y segundos.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe : pandas.DataFrame
         ruta_backup : str
 
-        Returns:
+        Retorna:
         --------
         None
         """
@@ -640,7 +640,7 @@ class ProcesarArchivo:
         """
         Consulta VINs de servicio público entregados en DDA.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': dataframe_lista_cmdm_publico} o {'exito': False, 'error': ...}
         """
@@ -657,11 +657,11 @@ class ProcesarArchivo:
         """
         Elimina registros de vehículos de servicio público del DataFrame.
 
-        Parameters:
+        Parámetros:
         -----------
         dataframe : pandas.DataFrame
 
-        Returns:
+        Retorna:
         --------
         pandas.DataFrame: DataFrame sin vehículos de servicio público.
         """
@@ -672,11 +672,11 @@ class ProcesarArchivo:
         """
         Inserta los datos de los VINs que no están en DDA en la base de datos.
 
-        Parameters:
+        Parámetros:
         -----------
         df_email_final : pandas.DataFrame
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True} o {'exito': False, 'error': ...}
         """

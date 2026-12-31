@@ -39,7 +39,7 @@ class ConsultaCorreosDestinatarios:
         """
         Consulta los correos electrónicos de los destinatarios desde la base de datos.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': lista_correos} si la consulta es exitosa,
               {'exito': False, 'data': None} si ocurre un error.

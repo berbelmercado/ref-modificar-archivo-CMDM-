@@ -19,7 +19,7 @@ def crea_log(ingreso_datos):
     """
     Ingresa un registro al archivo de log.
 
-    Parameters:
+    Parámetros:
     ingreso_datos (str): El mensaje o datos a registrar en el log.
 
     Variables de entorno requeridas:

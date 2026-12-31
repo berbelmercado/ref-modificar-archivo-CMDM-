@@ -36,12 +36,12 @@ def resource_path(ruta_relativa):
     """
     Resuelve la ruta absoluta de un recurso a partir de una ruta relativa.
 
-    Parameters:
+    Parámetros:
     -----------
     ruta_relativa : str
         Ruta relativa del recurso.
 
-    Returns:
+    Retorna:
     --------
     str: Ruta absoluta del recurso.
     """

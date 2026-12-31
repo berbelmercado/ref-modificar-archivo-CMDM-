@@ -74,7 +74,7 @@ class ConsultasSql:
         """
         Conecta a la base de datos SQL Server.
 
-        Returns:
+        Retorna:
         --------
         tuple: (True, None) si la conexión es exitosa, (False, ex) si ocurre un error.
         """
@@ -107,7 +107,7 @@ class ConsultasSql:
         """
         Guarda de forma definitiva los cambios hechos desde que se abrió la conexión.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'error': None} o {'exito': False, 'error': ex}
         """
@@ -121,7 +121,7 @@ class ConsultasSql:
         """
         Descarta los cambios sin confirmar. No hace nada si no hay conexión abierta.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'error': None} o {'exito': False, 'error': ex}
         """
@@ -153,7 +153,7 @@ class ConsultasSql:
         """
         Ejecuta una consulta con un IN parametrizado, dividiendo los valores en bloques.
 
-        Parameters:
+        Parámetros:
         -----------
         sql_query : str
             Consulta que contiene el marcador literal {placeholders} dentro del IN.
@@ -162,7 +162,7 @@ class ConsultasSql:
         retorna_filas : bool
             True para consultas SELECT (acumula fetchall de cada bloque).
 
-        Returns:
+        Retorna:
         --------
         list: Filas de todos los bloques (lista vacía si no hay valores o no retorna filas).
         """
@@ -184,7 +184,7 @@ class ConsultasSql:
         """
         Consulta la ruta FTP desde la base de datos.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': ruta_ftp, 'error': None} o {'exito': False, 'data': None, 'error': ex}
         """
@@ -208,12 +208,12 @@ class ConsultasSql:
         """
         Consulta las fechas de entrega DDA para una lista de VINs.
 
-        Parameters:
+        Parámetros:
         -----------
         lista_vin : list
             Lista de VINs a consultar.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': lista_vin} o {'exito': False, 'error': ex}
         """
@@ -238,7 +238,7 @@ class ConsultasSql:
         """
         Consulta los destinatarios de correos electrónicos desde la base de datos.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': destinatarios, 'error': None} o {'exito': False, 'data': None, 'error': ex}
         """
@@ -261,12 +261,12 @@ class ConsultasSql:
         """
         Consulta el estado de entrega DDA para una lista de VINs.
 
-        Parameters:
+        Parámetros:
         -----------
         lista_vin : list
             Lista de VINs a consultar.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': res_lista_vin, 'error': None} o {'exito': False, 'data': None, 'error': ex}
         """
@@ -285,12 +285,12 @@ class ConsultasSql:
         """
         Inserta los datos de un DataFrame en la tabla temporal delta_cmdm_file.
 
-        Parameters:
+        Parámetros:
         -----------
         df_vin_no_dda : pandas.DataFrame
             DataFrame que contiene los datos a insertar.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'error': None} o {'exito': False, 'error': e}
         """
@@ -322,7 +322,7 @@ class ConsultasSql:
         df : pandas.DataFrame
             DataFrame que contiene los datos a insertar.
 
-        Returns:
+        Retorna:
         --------
         list
             Lista de tamaños de los tipos de datos.
@@ -351,7 +351,7 @@ class ConsultasSql:
         """
         Valida los VINs entregados en DDA y tipo de vehículo VP en la tabla delta_cmdm_file.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': lista_cmdm} o {'exito': False, 'error': ex}
         """
@@ -379,12 +379,12 @@ class ConsultasSql:
         """
         Actualiza el estado de los VINs en la tabla delta_cmdm_file.
 
-        Parameters:
+        Parámetros:
         -----------
         lista_vin : list
             Lista de VINs a actualizar.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True} o {'exito': False, 'error': ex}
         """
@@ -403,7 +403,7 @@ class ConsultasSql:
         """
         Consulta los VINs que requieren reenvío en la tabla delta_cmdm_file.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': lista_cmdm} o {'exito': False, 'error': ex}
         """
@@ -428,12 +428,12 @@ class ConsultasSql:
         """
         Consulta información detallada de los VINs para envío de correos.
 
-        Parameters:
+        Parámetros:
         -----------
         lista_vin : list
             Lista de VINs a consultar.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': res_lista_vin} o {'exito': False, 'error': ex}
         """
@@ -500,7 +500,7 @@ class ConsultasSql:
         """
         Valida los VINs de servicio público entregados en DDA.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': lista_data_ser_publico} o {'exito': False, 'error': ex}
         """
@@ -524,12 +524,12 @@ class ConsultasSql:
         """
         Inserta los datos de un DataFrame en la tabla temporal historial_email.
 
-        Parameters:
+        Parámetros:
         -----------
         df_email_final : pandas.DataFrame
             DataFrame que contiene los datos a insertar.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'error': None} o {'exito': False, 'error': e}
         """

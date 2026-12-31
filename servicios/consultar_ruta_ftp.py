@@ -38,7 +38,7 @@ class ConsultarRutaFtp():
         """
         Consulta la ruta FTP desde la base de datos.
 
-        Returns:
+        Retorna:
         --------
         dict: {'exito': True, 'data': ruta_ftp} si la consulta es exitosa,
               {'exito': False, 'data': None} si ocurre un error.

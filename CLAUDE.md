@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Batch job (no UI) that processes the **CMDM** survey file: it downloads the file from FTP, enriches and filters it against SQL Server (`DATASTEWARD`, `SGS`, `SISC`, `CONEXION` databases), uploads the regenerated file back to FTP, and emails a change report (Excel) or an error notice. The code, comments, log messages and identifiers are in Spanish; keep new code consistent with that.
+Batch job (no UI) that processes the **CMDM** survey file: it downloads the file from FTP, enriches and filters it against SQL Server (`DATASTEWARD`, `SGS`, `SISC`, `CONEXION` databases), uploads the regenerated file back to FTP, and emails a change report (Excel) or an error notice. Everything in the code must be written in Spanish: comments, docstrings (`Parámetros:`, `Retorna:`), log messages, identifiers and tests, as well as commit messages, PRs and the rest of the documentation. Only this file may stay in English.
 
 ## Commands
 
@@ -46,7 +46,7 @@ The package names follow an MVC-like split, though not strictly:
 **Top-level flow (`main.py`):** download from FTP → `fn_gestion_archivo()` (leaves DB changes pending) → delete the original on FTP → upload the new file → commit the DB changes → modifications email. Any failure rolls back, sends the error email and stops. The download and upload use the same file name. The FTP keeps a copy of the original file, so the job does not need to back it up or restore it on the FTP.
 
 **Data pipeline (`ControladorGestionArchivoCmdm.fn_gestion_archivo`):** an ordered list of `_step(ctx)` methods sharing a `ctx` dict. The first step that fails stops the pipeline and gets logged. To change behavior, add, remove or reorder steps in the `pasos` list. Key domain logic:
-- The CMDM file is `;`-separated CSV, keyed on `SDI_VHCL.VIN`. A missing or empty download is valid: the pipeline continues with an empty DataFrame and the output is built from the DB alone.
+- The CMDM file is `;`-separated CSV, keyed on `SDI_VHCL.VIN`. An empty file is valid: the pipeline continues with an empty DataFrame and the output is built from the DB alone. If the file does not exist on the FTP, `main()` stops and sends the error email.
 - VINs already delivered according to `DATASTEWARD.reporte_dda` stay in the file. Those not yet delivered are parked in the `DATASTEWARD.delta_cmdm_file` table, and pending/delivered rows from that table (plus "reenvíos", i.e. resends) are merged back in later runs. Resends travel without a DDA date and stay at `estado=0` on purpose: they force the data through even if the VIN is not delivered in DDA. An `ESTADO` helper column is added on read and dropped before writing.
 - `fn_mod_col_ho` sets `SDI_PRTY.SRVY_AGRMNT` to `Y` for private vehicles (`VHCL_TYP_CD == 'VP'`) whose four communication agreements are all `Y`.
 - Public-service vehicles are removed from the final file.
